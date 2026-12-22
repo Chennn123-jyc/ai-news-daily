@@ -1,0 +1,13 @@
+# [Unit]
+# Description=每天 08:00（北京时间）运行 AI 资讯日报
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+# 服务器时区不是 Asia/Shanghai 时，用下面这行（UTC 00:00 = 北京时间 08:00）
+# OnCalendar=*-*-* 00:00:00 UTC
+Persistent=true
+RandomizedDelaySec=180
+Unit=ai-news-daily.service
+
+[Install]
+WantedBy=timers.target

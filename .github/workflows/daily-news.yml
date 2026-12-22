@@ -1,0 +1,129 @@
+name: AI 资讯日报
+
+# 定时：每天 08:00（北京时间）= UTC 00:00
+# 注意：GitHub Actions 的 schedule 使用 UTC；且高峰期可能有数分钟到数十分钟延迟。
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "指定简报日期（YYYY-MM-DD，留空为今天）"
+        required: false
+        default: ""
+      force:
+        description: "覆盖已存在的当日简报"
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: "仅预览，不写正式简报"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write  # 需要把生成的简报与指纹库提交回仓库
+
+# 同一时刻只允许一个实例，避免并发写同一份文件
+concurrency:
+  group: ai-news-daily-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: 抓取并生成简报
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要完整历史以便 rebase 推送
+
+      - name: 检查 Python 版本
+        run: |
+          python3 --version
+          # 本项目零第三方依赖，无需 pip install
+
+      - name: 运行单元测试（不触网）
+        run: python3 -m unittest discover -s tests
+
+      - name: 生成简报（失败自动重试）
+        id: generate
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -uo pipefail
+          ARGS=()
+          [ -n "${INPUT_DATE:-}" ] && ARGS+=(--date "$INPUT_DATE")
+          [ "${INPUT_FORCE:-false}" = "true" ] && ARGS+=(--force)
+          [ "${INPUT_DRY_RUN:-false}" = "true" ] && ARGS+=(--dry-run)
+
+          for attempt in 1 2 3; do
+            echo "===== 第 ${attempt} 次尝试 ====="
+            python3 run_daily.py ${ARGS[@]+"${ARGS[@]}"}
+            code=$?
+            if [ "$code" -eq 0 ]; then
+              echo "生成成功"
+              exit 0
+            fi
+            # 退出码 1/2 = 未预期异常 / 信息源健康度不足，属于环境性失败，值得重试
+            if [ "$code" -ne 1 ] && [ "$code" -ne 2 ]; then
+              echo "不可重试的失败（exit=$code）"
+              exit "$code"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "等待 $((attempt * 120)) 秒后重试..."
+              sleep $((attempt * 120))
+            fi
+          done
+          echo "连续 3 次失败"
+          exit 1
+
+      - name: 上传日志与运行摘要
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-news-logs-${{ github.run_id }}
+          path: |
+            logs/ai-news.log
+            logs/run-summary.json
+            logs/preview-*.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: 提交简报与指纹库
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain output state)" ]; then
+            echo "没有新增内容需要提交"
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output state
+          git commit -m "chore: AI 资讯日报 $(date -u +%F)" || exit 0
+
+          # 推送冲突时 rebase 重试，最多 5 次
+          for i in 1 2 3 4 5; do
+            if git push; then
+              echo "推送成功"
+              exit 0
+            fi
+            echo "推送失败，拉取最新后重试（第 ${i} 次）"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            sleep 5
+          done
+          echo "推送持续失败"
+          exit 1
+
+      - name: 失败告警摘要
+        if: failure()
+        run: |
+          echo "::error::AI 资讯日报任务失败，请查看上方日志或下载 artifacts 中的 ai-news.log"
+          [ -f logs/run-summary.json ] && cat logs/run-summary.json || true

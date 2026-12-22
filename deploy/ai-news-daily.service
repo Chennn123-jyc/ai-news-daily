@@ -1,0 +1,18 @@
+# [Unit]
+# Description=AI 资讯日报（自建服务器版，与 GitHub Actions 等价的定时方案）
+# After=network-online.target
+# Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 按实际部署路径修改
+WorkingDirectory=/opt/ai-news-daily
+ExecStart=/usr/bin/python3 /opt/ai-news-daily/run_daily.py
+# 失败重试：环境性问题（信息源不可达）自动重试 3 次
+Restart=on-failure
+RestartSec=120
+StartLimitBurst=3
+StartLimitIntervalSec=900
+# 日志：journald 记录 + 项目自身轮转日志
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,9 @@
+# 运行时依赖：无需安装任何第三方包
+#
+# 本项目只用 Python 3.9+ 标准库（urllib / xml.etree / json / sqlite 无关 / logging / zoneinfo），
+# 因此这里刻意留空。保留本文件是为了让 CI 与部署方明确「不需要 pip install」。
+#
+# 运行环境要求：
+#   - Python >= 3.9（推荐 3.11/3.12，GitHub Actions ubuntu-latest 自带 3.12）
+#   - 可访问外网（HTTP/HTTPS 出站）
+#   - 系统时区数据（Linux 自带 tzdata；Windows 无 tzdata 时自动降级为固定 UTC+8）

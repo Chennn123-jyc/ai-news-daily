@@ -1,0 +1,13 @@
+# 日志与运行摘要：只作为 Actions artifact 上传，不入库
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 临时文件
+*.tmp
+*.md.tmp
+.DS_Store

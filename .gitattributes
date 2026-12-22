@@ -1,0 +1,21 @@
+# 统一换行符：脚本类文件一律 LF，避免在 Linux runner 上出现 \r 问题
+* text=auto eol=lf
+
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+
+# 二进制文件不做换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.gz binary
